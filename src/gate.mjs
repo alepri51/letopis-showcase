@@ -16,6 +16,17 @@ const PAUSE_MS = 60_000;
 const DAY_S = 7 * 24 * 3600;
 const ALL_TRIES = 30; // неверных паролей за минуту со всех адресов вместе
 
+/**
+ * Адрес клиента для счёта неудач. CLIENT_IP_HEADER — заголовок, который ставит сам прокси перед сервисом и который
+ * клиент подменить не может (Render: перед сервисом Cloudflare, он перезаписывает `cf-connecting-ip`); без переменной —
+ * req.ip (TRUST_PROXY). Проверено на Render 16.12.2026: req.ip при TRUST_PROXY 1 и 2 давал разные адреса одному клиенту.
+ */
+const IP_HEADER = (process.env.CLIENT_IP_HEADER ?? '').trim().toLowerCase();
+function clientIp(req) {
+  const h = IP_HEADER && req.headers[IP_HEADER];
+  return (typeof h === 'string' && h.trim()) || req.ip || 'unknown';
+}
+
 export function createGate(password = process.env.SHOWCASE_PASSWORD ?? '') {
   const token = password ? createHmac('sha256', password).update('letopis-showcase:gate').digest('hex') : null;
   const fails = new Map(); // адрес → { n, until }
@@ -27,7 +38,7 @@ export function createGate(password = process.env.SHOWCASE_PASSWORD ?? '') {
 
   function enter(req, res, given) {
     if (!token) throw Object.assign(new Error('Витрина закрыта: пароль витрины не задан на сервере'), { status: 503, code: 'gate_off' });
-    const ip = req.ip ?? 'unknown', f = fails.get(ip) ?? { n: 0, until: 0 }, now = Date.now();
+    const ip = clientIp(req), f = fails.get(ip) ?? { n: 0, until: 0 }, now = Date.now();
     if (all.until > now) throw Object.assign(new Error(`Слишком много неверных паролей — подождите ${Math.ceil((all.until - now) / 1000)} с`), { status: 429, code: 'gate_pause' });
     if (f.until > Date.now()) throw Object.assign(new Error(`Пять неверных паролей подряд — подождите ${Math.ceil((f.until - Date.now()) / 1000)} с`), { status: 429, code: 'gate_pause' });
     if (!same(createHmac('sha256', given).update('letopis-showcase:gate').digest('hex'), token)) {
