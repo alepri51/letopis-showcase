@@ -185,8 +185,16 @@ export async function prepare({ dsn = showcaseDsn(), house = HOUSE, fresh = proc
   let lots = 0;
   try {
     for (const c of COMPANIES) {
-      const created = await ensureTenant(db, c.name);
-      const room = await db.in(c.name);
+      let created = await ensureTenant(db, c.name);
+      let room = await db.in(c.name);
+      // компания есть, а лотов нет — засев прервался (например, упал загрузчик): часть людей и ЖК уже записана, и
+      // продолжить её нельзя без повторов; компания удаляется и засевается заново (на Render, 16.12.2026)
+      if (!created && (await room.Lot().count()) === 0) {
+        log(`витрина: «${c.name}» без лотов — засев прервался, компания засевается заново`);
+        await room.deleteTenant();
+        created = await ensureTenant(db, c.name);
+        room = await db.in(c.name);
+      }
       await applyAcl(room);
       if (!created) continue;
       const accounts = new Map();
