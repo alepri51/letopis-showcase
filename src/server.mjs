@@ -40,6 +40,7 @@ const PAGE = 25;
 const SORTS = new Set(['data.number', 'data.price', 'data.area', 'data.floor', 'data.rooms']);
 const STATUSES = ['free', 'reserved', 'sold'];
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 class HttpError extends Error { constructor(status, message, code) { super(message); this.status = status; this.code = code; } }
 const roleOf = (roles = []) => (roles.includes('owner') ? 'owner' : roles.includes('manager') ? 'manager' : 'viewer');
 const lotView = (r) => ({ id: r.id, rev: r.rev, number: r.data.number, rooms: r.data.rooms, area: r.data.area, floor: r.data.floor, price: r.data.price, status: r.data.status, building: r.links?.Building ?? null, at: r.at, deleted: !!r.$deleted });
@@ -52,7 +53,7 @@ export async function createApp() {
   const box = showcasePostman();
   const db = await connect(pass, { onQuery: (e) => trace?.onQuery(e), slowMs: 50, postman: box.postman, max: 2, log: journal.log, logLevel: journal.level, redact: ['login', 'email'] });
   const listener = postgres(passDsn(pass), { max: 1, onnotice: () => {} });
-  trace = await createTrace({ listener, schema: db.schema, size: 15 });
+  trace = await createTrace({ listener, notify: (tag, s) => s?.db?.transaction ? s.db.transaction((q) => q.unsafe('select pg_notify($1, $2)', [db.schema, tag])) : null, schema: db.schema, size: 15 });
   const { act } = trace;
   const gate = createGate();
   const dbview = createDbView();
@@ -317,7 +318,7 @@ export async function createApp() {
       lines.push(`me.Lot(id).versions() → ${versions.length} верс.: автор, исполнитель (agent), причина и данные каждой`);
       const names = new Map((await room.acl.people()).map((p) => [p.account, p.name || 'Без имени']));
       const building = lot.links?.Building ? await room.Building(lot.links.Building).first() : null;
-      return { lot, building, versions: versions.map((v) => ({ rev: v.rev, at: v.at, op: v.op, who: names.get(v.author) ?? (v.agent ? `служебная запись (${v.agent})` : 'другой сотрудник'), agent: v.agent ?? '', reason: v.reason ?? '', data: v.data, deleted: !!v.$deleted })) };
+      return { lot, building, versions: versions.map((v) => ({ rev: v.rev, at: v.at, op: v.op, who: names.get(v.author) ?? (v.agent ? 'служебная запись' : 'другой сотрудник'), agent: !v.agent ? '' : names.get(v.agent) ?? (UUID.test(v.agent) ? 'служебный аккаунт сервера' : v.agent), reason: v.reason ?? '', data: v.data, deleted: !!v.$deleted })) };
     });
     res.json({ lot: lotView(out.lot), building: out.building?.data.name ?? null, versions: out.versions });
   }));
@@ -441,17 +442,17 @@ export async function createApp() {
     if (!(count >= 10 && count <= cap)) throw new HttpError(422, `Количество — от 10 до ${cap}`);
     if ((await room.Lot().count()) + count > MAX_LOTS) throw new HttpError(409, `В компании будет больше ${MAX_LOTS} лотов — сбросьте демо`);
     const complex = await room.Complex().sort('data.name').first();
-    const short = `З${randomBytes(2).toString('hex').toUpperCase()}`;
-    const name = `Загрузка ${new Date().toLocaleTimeString('ru-RU', { timeZone: 'Europe/Moscow' })} · ${short}`;
+    const short = `З${randomBytes(3).toString('hex').toUpperCase()}`;
+    const name = `Загрузка ${short}`;
     const floors = Math.min(100, Math.ceil(count / 50));
     const out = await act(s, mode === 'cli' ? `Загрузчик: ${count} лотов` : `Пачка me.batch: ${count} лотов`, async (lines) => {
       const [building] = await room.Complex(complex.id).Building().create({ name, floors }).rows();
-      lines.push(`me.Complex(«${complex.data.name}»).Building().create({ name: '${name}' })`);
+      lines.push(`me.Complex(${JSON.stringify(complex.data.name)}).Building().create({ name: '${name}' })`);
       const lots = makeLots({ id: building.id, short }, { floors, perFloor: 50, base: 120_000 }).slice(0, count);
       const t0 = Date.now();
       let report;
       if (mode === 'cli') {
-        report = loadLots(adminDsn, HOUSE, room.tenantName, lots, 'витрина: загрузка');
+        report = await loadLots(adminDsn, HOUSE, room.tenantName, lots, 'витрина: загрузка');
         lines.push(`letopis load lots.ndjson --tenant '${room.tenantName}' --existing skip --agent 'витрина: загрузка' — COPY одной транзакцией, строки проверяет библиотека; мастер-ключ — только у сервера`);
       } else {
         const b = room.batch('пачка лотов', { reason: 'пачка в витрине' });
@@ -463,7 +464,7 @@ export async function createApp() {
       const ms = Date.now() - t0;
       const sample = await room.Building(building.id).Lot().sort('data.number').first();
       const versions = sample ? await room.Lot(sample.id).versions() : [];
-      return { building: { id: building.id, name }, report, ms, sample: sample && { number: sample.data.number, versions: versions.map((v) => ({ rev: v.rev, op: v.op, agent: v.agent ?? '', reason: v.reason ?? '', at: v.at })) } };
+      return { building: { id: building.id, name }, report: report && typeof report.ms === 'number' ? { ...report, ms: Math.round(report.ms) } : report, ms, sample: sample && { number: sample.data.number, versions: versions.map((v) => ({ rev: v.rev, op: v.op, agent: v.agent ?? '', reason: v.reason ?? '', at: v.at })) } };
     });
     res.json({ mode, count, ...out, perSecond: Math.round(count / Math.max(out.ms, 1) * 1000) });
   }));
@@ -476,6 +477,10 @@ export async function createApp() {
     });
     res.json(r);
   }));
+  app.get('/api/log-level', route(async (_req, res) => res.json(journal.state())));
+  app.post('/api/log-level', route(async (req, res) => {
+    try { res.json(journal.setLevel(String(req.body?.level ?? ''), req.body?.minutes)); } catch (e) { throw new HttpError(422, e.message); }
+  }));
   app.get('/api/journal', auth, route(async (req, res) => res.json(journal.recent(req.s.db.tenant, Number(req.query.limit ?? 60)))));
 
   // ---------- глава 9: безопасность ----------
@@ -483,7 +488,7 @@ export async function createApp() {
     const email = 'lock@sever.demo', right = COMPANIES[0].people.find((p) => p.login === email).password;
     const attempts = [];
     for (let i = 1; i <= 5; i++) {
-      try { await db.open({ email, password: `неверный-${i}` }); attempts.push({ n: i, result: 'вошёл (не ожидалось)' }); } catch (e) { attempts.push({ n: i, result: e.key ?? e.code }); }
+      try { await db.open({ email, password: `неверный-${i}` }); attempts.push({ n: i, result: 'вошёл (не ожидалось)' }); } catch (e) { attempts.push({ n: i, result: e.key ?? e.code, ru: /throttl/.test(e.key ?? '') ? 'отказ сразу: вход паролем заперт' : /auth/.test(e.key ?? e.code ?? '') ? 'неверный пароль' : (e.message ?? '') }); }
     }
     let final;
     try { const r = await db.open({ email, password: right }); await r.close(); final = { result: 'вошёл', key: null }; } catch (e) { final = { result: e.code, key: e.key, until: e.detail?.until ?? null }; }

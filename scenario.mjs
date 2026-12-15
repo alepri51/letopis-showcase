@@ -145,6 +145,8 @@ const sse = await (async () => {
   return buf;
 })();
 check(/event: changed\ndata: \{"op":"update","class":"Lot"\}/.test(sse), 'правка менеджера → событие changed у наблюдателя (SSE)', sse.slice(0, 200));
+const tr = (await manager.call('/api/trace')).data?.find((x) => x.title === 'Правка случайного лота');
+check(tr && tr.signals.includes('Lot') && tr.versionsTotal >= 1 && !tr.lines.some((l) => l.includes('не прочитаны')), `«Под капотом» правки: сигналы ${JSON.stringify(tr?.signals)}, версий ${tr?.versionsTotal}`, tr);
 
 chapter('Глава 7. Массовая загрузка');
 const ld = await manager.call('/api/load', { mode: 'cli', count: 1000 });
@@ -159,6 +161,12 @@ const mt = await boss.call('/api/maintain', {});
 check(mt.status === 200 && typeof mt.data.sessions === 'number', `maintain(): ${JSON.stringify(mt.data)}`);
 const jr = (await boss.call('/api/journal')).data;
 check(jr.length > 10 && jr.some((e) => e.event === 'write' || e.op === 'update'), `журнал пакета: ${jr.length} событий`);
+const noGate = await agent().call('/api/log-level', { level: 'debug' });
+check(noGate.status === 401 || noGate.status === 403, `уровень журнала без пароля витрины не меняется (${noGate.status})`);
+const lv = await boss.call('/api/log-level', { level: 'debug', minutes: 1 });
+check(lv.status === 200 && lv.data.level === 'debug' && !!lv.data.until, `LOG_LEVEL на ходу: debug до ${lv.data?.until}`, lv.data);
+const lvBack = await boss.call('/api/log-level', { level: 'info' });
+check(lvBack.data?.level === 'info' && lvBack.data.until === null, 'уровень вернулся к info', lvBack.data);
 
 chapter('Глава 9. Безопасность');
 const lk = (await boss.call('/api/security/lock-demo', {})).data;

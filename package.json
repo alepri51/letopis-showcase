@@ -4,11 +4,13 @@
   "type": "module",
   "description": "Витрина библиотеки «Летопись»: приложение с сюжетом «Управляющая компания» — все возможности letopis на PostgreSQL 18",
   "license": "SEE LICENSE IN LICENSE",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "npm --prefix web ci --no-audit --no-fund && npm --prefix web run build",
-    "start": "node src/server.mjs",
-    "typecheck": "npm --prefix web exec -- tsc -b --noEmit false && node --check src/server.mjs",
+    "start": "node src/main.mjs",
+    "typecheck": "npm --prefix web run typecheck && for f in src/*.mjs src/shared/*.mjs scenario.mjs; do node --check \"$f\" || exit 1; done",
     "lint": "npm --prefix web run lint",
     "scenario": "node scenario.mjs"
   },

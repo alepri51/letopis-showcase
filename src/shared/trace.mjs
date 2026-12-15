@@ -37,7 +37,7 @@ const named = (d) => ['number', 'name', 'opId', 'alias', 'title', 'subject'].map
  * пишет (по умолчанию s.db); label(v) — своя подпись строки журнала v; probe(s) — своё наблюдение за действием:
  * зовётся до него, возвращённая функция дописывает строки после.
  */
-export async function createTrace({ listener, schema, size = 12, author = (s) => s.db.account, reader = (s) => s.db, flush = (s) => [s.db], label, probe }) {
+export async function createTrace({ listener, notify, schema, size = 12, author = (s) => s.db.account, reader = (s) => s.db, flush = (s) => [s.db], label, probe }) {
   const als = new AsyncLocalStorage(); // запросы к базе — в журнал текущего действия
   const onQuery = (e) => als.getStore()?.queries.push({ mode: e.mode, classes: e.classes.join(', '), rows: e.rows, ms: Math.round(e.ms), slow: e.slow });
   const log = `"${schema.replace(/"/g, '""')}".log`;
@@ -68,7 +68,9 @@ export async function createTrace({ listener, schema, size = 12, author = (s) =>
     for (const db of flush(s)) await db?.flushSignals().catch(() => {});
     const tag = `session:${randomBytes(8).toString('hex')}`;
     const arrived = new Promise((done) => fences.set(tag, { heard, done }));
-    await listener`select pg_notify(${schema}, ${tag})`;
+    // notify(tag, s) — свой способ отправить метку (витрина шлёт её пулом letopis, чтобы у слушателя было одно
+    // соединение); вернул null — метку шлёт слушатель
+    await (notify?.(tag, s) ?? listener`select pg_notify(${schema}, ${tag})`);
     let timer;
     const late = new Promise((done) => { timer = setTimeout(done, FENCE_MS, false); });
     return Promise.race([arrived, late]).finally(() => clearTimeout(timer));

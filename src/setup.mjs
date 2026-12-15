@@ -12,7 +12,9 @@
  *
  * Пропуск возвращается вызывающему (src/main.mjs держит его в памяти процесса): в файлы и журнал он не пишется.
  */
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+const execFileAsync = promisify(execFile);
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
@@ -49,14 +51,15 @@ export async function applyAcl(room) {
 }
 
 /** Лоты строения пачкой загрузчиком letopis (командная строка, мастер-ключ): отчёт загрузки. */
-export function loadLots(dsn, house, tenant, lots, agent = 'витрина: засев') {
+// мастер-ключ — переменной LETOPIS_ADMIN_DSN, не флагом --dsn: аргументы процесса видны в списке процессов
+export async function loadLots(dsn, house, tenant, lots, agent = 'витрина: засев') {
   const dir = mkdtempSync(path.join(tmpdir(), 'showcase-load-'));
   try {
     const file = path.join(dir, 'lots.ndjson');
     writeFileSync(file, lots.map((l) => JSON.stringify({ $class: 'Lot', ...l })).join('\n') + '\n');
-    const out = execFileSync(process.execPath, [CLI, 'load', file, '--dsn', dsn, '--schema', house, '--tenant', tenant,
-      '--existing', 'skip', '--agent', agent], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000 });
-    return JSON.parse(out);
+    const { stdout } = await execFileAsync(process.execPath, [CLI, 'load', file, '--schema', house, '--tenant', tenant,
+      '--existing', 'skip', '--agent', agent], { encoding: 'utf8', timeout: 120_000, env: { ...process.env, LETOPIS_ADMIN_DSN: dsn } });
+    return JSON.parse(stdout);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -172,7 +175,7 @@ export async function prepare({ dsn = showcaseDsn(), house = HOUSE, fresh = proc
         const [complex] = await room.Complex().create({ name: cx.name, city: cx.city, klass: cx.klass, status: cx.status, note: cx.note }).Place.set(places.get(cx.place)).rows();
         for (const b of cx.buildings) {
           const [building] = await room.Complex(complex).Building().create({ name: b.name, floors: b.floors }).rows();
-          const rep = loadLots(dsn, house, c.name, makeLots({ id: building.id, short: b.short }, { floors: b.floors, perFloor: b.perFloor, base: cx.base }));
+          const rep = await loadLots(dsn, house, c.name, makeLots({ id: building.id, short: b.short }, { floors: b.floors, perFloor: b.perFloor, base: cx.base }));
           lots += rep.loaded ?? 0;
         }
       }
