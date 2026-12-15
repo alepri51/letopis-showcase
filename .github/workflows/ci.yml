@@ -1,5 +1,5 @@
 # Проверка и выкладка витрины: типы, линтер, сборка на каждый PR и push в main;
-# на push в main — вызов Deploy Hook Render, если секрет RENDER_DEPLOY_HOOK задан.
+# на push в main — выкладка на Render через его API (секрет RENDER_API_KEY, переменная RENDER_SERVICE_ID), если секрет задан.
 name: ci
 
 on:
@@ -41,13 +41,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Выкладка на Render (Deploy Hook)
+      - name: Выкладка на Render (API)
         env:
-          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
         run: |
-          if [ -z "$RENDER_DEPLOY_HOOK" ]; then
-            echo "Секрет RENDER_DEPLOY_HOOK не задан — выкладку пропускаю"
+          if [ -z "$RENDER_API_KEY" ] || [ -z "$RENDER_SERVICE_ID" ]; then
+            echo "Секрет RENDER_API_KEY или переменная RENDER_SERVICE_ID не заданы — выкладку пропускаю"
             exit 0
           fi
-          curl -fsS -X POST "$RENDER_DEPLOY_HOOK" > /dev/null
-          echo "Render принял выкладку"
+          curl -fsS -X POST -H "Authorization: Bearer $RENDER_API_KEY" -H 'content-type: application/json' \
+            -d "{\"commitId\":\"$GITHUB_SHA\"}" "https://api.render.com/v1/services/$RENDER_SERVICE_ID/deploys" > /dev/null
+          echo "Render принял выкладку коммита $GITHUB_SHA"
