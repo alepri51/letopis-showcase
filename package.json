@@ -1,0 +1,24 @@
+{
+  "name": "letopis-showcase",
+  "private": true,
+  "type": "module",
+  "description": "Витрина библиотеки «Летопись»: приложение с сюжетом «Управляющая компания» — все возможности letopis на PostgreSQL 18",
+  "license": "SEE LICENSE IN LICENSE",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "npm --prefix web ci --no-audit --no-fund && npm --prefix web run build",
+    "start": "node src/server.mjs",
+    "typecheck": "npm --prefix web exec -- tsc -b --noEmit false && node --check src/server.mjs",
+    "lint": "npm --prefix web run lint",
+    "scenario": "node scenario.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "^2.5.0",
+    "@modelcontextprotocol/server": "^2.5.0",
+    "@sentry/node": "^11.27.0",
+    "express": "^5.3.0",
+    "letopis": "4.0.0",
+    "postgres": "^3.4.9",
+    "zod": "^4.6.7"
+  }
+}
