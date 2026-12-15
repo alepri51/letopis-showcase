@@ -49,7 +49,7 @@ export function Db() {
         <Button className="mt-3 h-9" onClick={run}>Выполнить</Button>
         <div className="mt-3 flex flex-col gap-2">
           <Problem text={qError} />
-          {res && <><Note>{res.rows.length} строк{res.more ? ' (показаны первые 1000)' : ''} за {res.ms} мс</Note><Grid columns={res.columns} rows={res.rows} maxHeight="max-h-[520px]" /></>}
+          {res && <><Note>{res.more ? `Строк больше 1000 — показаны первые ${res.rows.length}` : `${res.rows.length} строк`} за {res.ms} мс</Note><Grid columns={res.columns} rows={res.rows} maxHeight="max-h-[520px]" /></>}
         </div>
       </Block>
       <Note>Полный доступ к базе — в панели Render (раздел базы витрины, строка внешнего подключения для psql или DBeaver).</Note>

@@ -104,10 +104,10 @@ function Shell() {
             </div>
           )}
           <div className="flex items-center gap-1">
-            <Button variant="ghost" size="sm" onClick={() => setMail(true)} aria-label="Демо-почта"><Mail /><span className="hidden md:inline">Почта</span></Button>
-            <Button variant={page === 'db' ? 'secondary' : 'ghost'} size="sm" onClick={() => go('db')} aria-label="База"><Database /><span className="hidden md:inline">База</span></Button>
-            <Button variant="ghost" size="sm" onClick={() => setReset(true)} aria-label="Сбросить демо"><RotateCcw /><span className="hidden md:inline">Сбросить демо</span></Button>
-            {me && <Button variant="ghost" size="sm" onClick={logout} aria-label="Выйти"><LogOut /><span className="hidden md:inline">Выйти</span></Button>}
+            <Button variant="ghost" size="sm" className="max-md:size-11" onClick={() => setMail(true)} aria-label="Демо-почта"><Mail /><span className="hidden md:inline">Почта</span></Button>
+            <Button variant={page === 'db' ? 'secondary' : 'ghost'} size="sm" className="max-md:size-11" onClick={() => go('db')} aria-label="База"><Database /><span className="hidden md:inline">База</span></Button>
+            <Button variant="ghost" size="sm" className="max-md:size-11" onClick={() => setReset(true)} aria-label="Сбросить демо"><RotateCcw /><span className="hidden md:inline">Сбросить демо</span></Button>
+            {me && <Button variant="ghost" size="sm" className="max-md:size-11" onClick={logout} aria-label="Выйти"><LogOut /><span className="hidden md:inline">Выйти</span></Button>}
           </div>
         </div>
       </header>

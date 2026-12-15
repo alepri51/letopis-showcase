@@ -69,9 +69,22 @@ export async function createApp() {
   const pending = new Map();
   const totpOn = async (room) => (await room.keys.list()).some((k) => k.kind === 'TOTP' && k.meta?.confirmed === true);
   const me = async (s) => ({ name: s.name, login: s.login, role: roleOf(s.roles), roleRu: ROLE_RU[roleOf(s.roles)], company: s.db.tenantName, tenant: s.db.tenant, totp: await totpOn(s.db), via: s.via ?? 'password' });
+  // запись входа в «Под капотом» новой сессии: у новой сессии свой журнал, вход — его первая строка
+  const LOGIN_TRACE = {
+    password: ['Вход паролем', 'db.open({ email, password, ttl }) — пароль сверяет база (хэш, счётчик неудач); ответ — корень квартиры и токен сессии'],
+    code: ['Вход кодом из письма', 'db.requestCode({ email }) → письмо почтальону; db.tenantsOf({ email, code }) → db.open({ email, code, tenant }) — код одноразовый'],
+    key: ['Вход ключом API', 'db.open({ apiKey }) — ключ открывает ровно одну квартиру; в базе хранится только хэш ключа'],
+  };
   async function openSession(res, room, via) {
     const fields = await fieldsOf(room);
-    return me(web.open(res, room, { ...fields, via }));
+    const s = web.open(res, room, { ...fields, via });
+    const [title, line] = LOGIN_TRACE[via] ?? ['Вход', 'db.open(…)'];
+    await act(s, title, async (lines) => {
+      lines.push(line);
+      lines.push(`токен сессии — в cookie (HttpOnly); каждый запрос открывает корень по нему: db.resume(token); квартира «${room.tenantName}»`);
+      await room.acl.people();
+    });
+    return me(s);
   }
 
   async function fail(req, res, e) {
@@ -99,7 +112,8 @@ export async function createApp() {
   };
 
   const app = express();
-  app.set('trust proxy', 1);
+  // сколько прокси перед сервером: X-Forwarded-For читается только от них (Render — 1); без переменной — не читается
+  app.set('trust proxy', Number(process.env.TRUST_PROXY ?? 0));
   app.use(express.json({ limit: '200kb' }));
   app.get('/api/health', (_req, res) => res.json({ ok: true, house: db.schema }));
 

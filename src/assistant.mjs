@@ -104,7 +104,10 @@ export async function ask(room, write, history, question) {
 export async function manual(room, write, name, args) {
   const { client, close } = await mcpFor(room, write);
   try {
-    if (!name) return { tools: (await client.listTools()).tools.map((t) => ({ name: t.name, description: t.description ?? '', schema: t.inputSchema })) };
+    const tools = (await client.listTools()).tools;
+    if (!name) return { tools: tools.map((t) => ({ name: t.name, description: t.description ?? '', schema: t.inputSchema })) };
+    // инструмента нет у этой роли (например, запись у наблюдателя) — понятный отказ, а не ошибка сервера
+    if (!tools.some((t) => t.name === name)) throw Object.assign(new Error(`Инструмента ${name} у вашей роли нет`), { status: 404, code: 'tool_missing' });
     const res = await client.callTool({ name, arguments: args ?? {} });
     return { error: !!res.isError, result: res.structuredContent ?? res.content };
   } finally {

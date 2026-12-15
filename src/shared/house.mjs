@@ -17,8 +17,12 @@
  */
 import { writeFileSync } from 'node:fs';
 
-/** Мастер-ключ подготовки дома: ADMIN_DSN, по умолчанию — администратор базы стенда services/compose.yaml. */
-export const adminDsn = () => process.env.ADMIN_DSN ?? 'postgres://postgres:guide@127.0.0.1:15440/letopis';
+/** Мастер-ключ подготовки дома: ADMIN_DSN (обязателен). */
+export const adminDsn = () => {
+  const dsn = process.env.ADMIN_DSN?.trim();
+  if (!dsn) throw new Error('витрина: нет ADMIN_DSN — строки подключения пользователя PostgreSQL с правами CREATEROLE и CREATEDB');
+  return dsn;
+};
 
 /** Пропуск из окружения (LETOPIS_PASS); нет — понятный отказ: как его получить. */
 export function passFromEnv(service) {
