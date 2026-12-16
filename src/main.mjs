@@ -60,12 +60,18 @@ for (;;) {
     throw e;
   }
   const { pass, viewerPassword } = ready;
-  const child = fork(new URL('./server.mjs', import.meta.url), { env: { ...process.env, LETOPIS_PASS: pass, VIEWER_PASSWORD: viewerPassword } });
+  const child = fork(new URL('./server.mjs', import.meta.url), { env: { ...process.env, LETOPIS_PASS: pass, VIEWER_PASSWORD: viewerPassword, SHOWCASE_HANDOVER: '1' } });
   // сервер подготовился («ready») — освободить порт и разрешить ему слушать; сервер упал раньше — порт тоже освободить
   const release = hold;
   hold = null;
   const handover = async () => { if (release) await release(); };
-  child.once('message', async (m) => { if (m === 'ready') { await handover(); if (child.connected) child.send('listen'); } });
+  const onReady = async (m) => {
+    if (m !== 'ready') return;
+    child.off('message', onReady);
+    await handover();
+    if (child.connected) child.send('listen');
+  };
+  child.on('message', onReady);
   child.once('exit', () => { handover(); });
   const stop = (sig) => () => child.kill(sig);
   const handlers = ['SIGTERM', 'SIGINT'].map((sig) => [sig, stop(sig)]);
