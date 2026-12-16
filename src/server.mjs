@@ -592,5 +592,13 @@ export async function createApp() {
 
 if (isMain(import.meta.url)) {
   const { app, schema } = await createApp();
+  // запущен из src/main.mjs после сброса демо: порт держит временный сервер — сообщить «готов» и ждать, пока он
+  // освободит порт (подготовка здесь на Render — секунды, а без этого их видно как 502)
+  if (process.send) {
+    await new Promise((go) => {
+      process.on('message', (m) => { if (m === 'listen') go(); });
+      process.send('ready');
+    });
+  }
   app.listen(PORT, HOST, () => console.log(`витрина: http://${HOST}:${PORT}/ (дом ${schema})`));
 }
