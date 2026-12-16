@@ -19,7 +19,7 @@
     "@modelcontextprotocol/server": "^2.5.0",
     "@sentry/node": "^11.27.0",
     "express": "^5.3.0",
-    "letopis": "4.0.0",
+    "letopis": "4.0.1",
     "postgres": "^3.4.9",
     "zod": "^4.6.7"
   }
