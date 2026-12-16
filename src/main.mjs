@@ -32,8 +32,19 @@ function standby() {
     }
     res.writeHead(503, { 'content-type': 'text/html; charset=utf-8', 'retry-after': '30' }).end(PAGE);
   });
+  // порт не занялся — витрина работает дальше без временного сервера (как до него), ошибка — в журнал
+  const up = new Promise((done) => {
+    srv.once('listening', done);
+    srv.once('error', (e) => { console.error('витрина: временный сервер на время сброса не поднялся:', e.message); done(); });
+  });
   srv.listen(PORT, HOST);
-  return () => new Promise((done) => { srv.closeAllConnections(); srv.close(() => done()); });
+  // закрывает только поднявшийся сервер: иначе порт занялся бы уже после close() и помешал основному
+  return async () => {
+    await up;
+    if (!srv.listening) return;
+    srv.closeAllConnections();
+    await new Promise((done) => srv.close(() => done()));
+  };
 }
 
 const RESET = 75;
