@@ -114,7 +114,9 @@ async function viewerRole(dsn, schema, password) {
     await sql.unsafe(`alter role ${VIEWER} login password '${password.replace(/'/g, "''")}' connection limit 2`);
     await sql.unsafe(`alter role ${VIEWER} set statement_timeout = '10s'`);
     await sql.unsafe(`alter role ${VIEWER} set search_path = ${VIEW_SCHEMA}`);
-    const [{ owner }] = await sql`select pg_get_userbyid(relowner) as owner from pg_class where oid = ${`"${schema}".entity`}::regclass`;
+    // владелец — из каталога схем: прав на саму схему дома у мастер-ключа нет (роль владельца без наследования, #43),
+    // поэтому `'"v2.…".entity'::regclass` отказал бы «permission denied for schema»; таблицы читает роль владельца
+    const [{ owner }] = await sql`select pg_get_userbyid(nspowner) as owner from pg_namespace where nspname = ${schema}`;
     const q = `"${schema.replace(/"/g, '""')}"`;
     await sql.unsafe(`create schema if not exists ${VIEW_SCHEMA}`);
     await sql.unsafe(`grant usage on schema ${VIEW_SCHEMA} to ${VIEWER}`);
