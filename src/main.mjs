@@ -7,8 +7,9 @@
  *   завершается с тем же кодом (Render перезапустит его сам).
  * - Пока после сброса дом строится заново (на Render ~40 с), порт держит временный сервер: проверка здоровья
  *   `/api/health` отвечает 200 (иначе Render перезапускает экземпляр и минуту отдаёт 502), API — 503 «демо
- *   пересобирается», страницы — сообщение с автообновлением. При первом запуске его нет: подготовка упала — выкладка
- *   не проходит, Render оставляет прежнюю версию.
+ *   пересобирается», страницы — сообщение с автообновлением. Порт он отдаёт, когда сервер подготовился (сообщение
+ *   «ready»): иначе подготовка сервера (на Render — секунды) видна как 502. При первом запуске его нет: подготовка
+ *   упала — выкладка не проходит, Render оставляет прежнюю версию.
  */
 import { fork } from 'node:child_process';
 import { createServer } from 'node:http';
@@ -54,12 +55,24 @@ for (;;) {
   let ready;
   try {
     ready = await prepare({ fresh });
-  } finally {
+  } catch (e) {
     if (hold) await hold();
-    hold = null;
+    throw e;
   }
   const { pass, viewerPassword } = ready;
-  const child = fork(new URL('./server.mjs', import.meta.url), { env: { ...process.env, LETOPIS_PASS: pass, VIEWER_PASSWORD: viewerPassword } });
+  const child = fork(new URL('./server.mjs', import.meta.url), { env: { ...process.env, LETOPIS_PASS: pass, VIEWER_PASSWORD: viewerPassword, SHOWCASE_HANDOVER: '1' } });
+  // сервер подготовился («ready») — освободить порт и разрешить ему слушать; сервер упал раньше — порт тоже освободить
+  const release = hold;
+  hold = null;
+  const handover = async () => { if (release) await release(); };
+  const onReady = async (m) => {
+    if (m !== 'ready') return;
+    child.off('message', onReady);
+    await handover();
+    if (child.connected) child.send('listen');
+  };
+  child.on('message', onReady);
+  child.once('exit', () => { handover(); });
   const stop = (sig) => () => child.kill(sig);
   const handlers = ['SIGTERM', 'SIGINT'].map((sig) => [sig, stop(sig)]);
   for (const [sig, h] of handlers) process.once(sig, h);
