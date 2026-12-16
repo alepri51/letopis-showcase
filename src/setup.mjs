@@ -147,30 +147,6 @@ async function dropViews(dsn) {
   }
 }
 
-/**
- * Загрузчик `letopis load` от мастер-ключа без суперпользователя (Render: роль с CREATEROLE и CREATEDB) отказывает
- * «permission denied for schema»: setup() выдаёт мастер-ключу роль владельца дома с `inherit false`, а загрузчик читает
- * схему до `set role`. Обход: мастер-ключу — наследование роли владельца схемы (`with inherit true`). Нового права это
- * не даёт: стать этой ролью (`set role`) мастер-ключ и так может. Суперпользователю не нужно. Воспроизведено на
- * letopis 4.0.0 и PostgreSQL 18.7 (16.12.2026).
- */
-async function inheritOwner(dsn, house, log) {
-  const sql = postgres(dsn, { max: 1, onnotice: () => {} });
-  try {
-    const [me] = await sql`select rolsuper from pg_roles where rolname = current_user`;
-    if (me?.rolsuper) return;
-    const [o] = await sql`select nspowner::regrole::text as owner from pg_namespace where nspname = ${`v2.${house}`}`;
-    if (!o) return;
-    const [m] = await sql`select m.inherit_option from pg_auth_members m join pg_roles r on r.oid = m.roleid
-      join pg_roles u on u.oid = m.member where r.rolname = ${o.owner} and u.rolname = current_user and m.inherit_option`;
-    if (m) return;
-    await sql.unsafe(`grant ${o.owner} to current_user with inherit true`);
-    log(`витрина: мастер-ключу — наследование роли владельца дома (${o.owner}) для загрузчика`);
-  } finally {
-    await sql.end({ timeout: 2 });
-  }
-}
-
 /** Дом витрины: setup() с моделью, демо-компании с людьми и данными, роль раздела «База»; fresh — снести прежний. */
 export async function prepare({ dsn = showcaseDsn(), house = HOUSE, fresh = process.env.FRESH === '1', log = console.log } = {}) {
   const t0 = Date.now();
@@ -179,7 +155,6 @@ export async function prepare({ dsn = showcaseDsn(), house = HOUSE, fresh = proc
     await demolish(dsn, house, { quiet: true });
   }
   const r = await setup(dsn, house, { models: showcaseModels(model, z), signals: 'tenant', quiet: true, timeouts: LIMITS.timeouts });
-  await inheritOwner(dsn, house, log);
   const box = showcasePostman({ log: false });
   const db = await connect(r.pass, { postman: box.postman, listen: false, cache: false, max: 2 });
   let lots = 0;
