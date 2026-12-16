@@ -6,7 +6,7 @@
 PostgreSQL 18. Панель «Под капотом» показывает, что сделало ваше действие: цепочки letopis, запросы к базе,
 записанные версии и сигналы.
 
-Стек: Express 5, React 19, Vite, Tailwind, shadcn. Данные хранит `letopis` 4.0.0 из npm.
+Стек: Express 5, React 19, Vite, Tailwind, shadcn. Данные хранит `letopis` 4.0.1 из npm.
 
 ## Главы
 
