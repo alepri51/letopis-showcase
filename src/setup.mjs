@@ -8,7 +8,8 @@
  *   около 3000 лотов — загрузчиком letopis (COPY с проверкой строк), и несколько правок лотов для истории. Компания уже
  *   была — её данные не трогаются.
  * - Роль `showcase_viewer` для раздела «База»: только чтение таблиц дома (кроме secret), предел оператора 10 с.
- * - fresh — демо с нуля: demolish() дома и построение заново (база остаётся).
+ * - fresh — демо с нуля: demolish() дома и построение заново (база остаётся). Дом прежней ревизии движка (letopis 4.x)
+ *   сносится и строится заново так же, сам: 5.0 такой дом не обновляет.
  *
  * Пропуск возвращается вызывающему (src/main.mjs держит его в памяти процесса): в файлы и журнал он не пишется.
  */
@@ -156,7 +157,20 @@ export async function prepare({ dsn = showcaseDsn(), house = HOUSE, fresh = proc
     await dropViews(dsn);
     await demolish(dsn, house, { quiet: true });
   }
-  const r = await setup(dsn, house, { models: showcaseModels(model, z), signals: 'tenant', quiet: true, timeouts: LIMITS.timeouts });
+  const opts = { models: showcaseModels(model, z), signals: 'tenant', quiet: true, timeouts: LIMITS.timeouts };
+  let r;
+  try {
+    r = await setup(dsn, house, opts);
+  } catch (e) {
+    // дом прежней ревизии движка (letopis 4.x): 5.0 его не обновляет, а отказывает boot.schema_old до любых изменений
+    // схемы; в витрине только демо-данные, поэтому дом сносится и строится заново, засев — ниже, как в первый раз
+    if (fresh || e?.key !== 'boot.schema_old') throw e;
+    log('витрина: дом прежней версии letopis — сношу и строю заново (данные демо)');
+    await dropViews(dsn);
+    await demolish(dsn, house, { quiet: true });
+    r = await setup(dsn, house, opts);
+    fresh = true;
+  }
   const box = showcasePostman({ log: false });
   const db = await connect(r.pass, { postman: box.postman, listen: false, cache: false, max: 2 });
   let lots = 0;
