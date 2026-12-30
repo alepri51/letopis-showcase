@@ -217,7 +217,7 @@ export async function prepare({ dsn = showcaseDsn(), house = HOUSE, fresh = proc
   }
   const viewerPassword = process.env.VIEWER_PASSWORD || randomBytes(24).toString('base64url');
   await viewerRole(dsn, r.schema, viewerPassword);
-  log(`витрина: дом ${r.schema} готов (${r.created ? 'построен' : 'уже был'}${fresh ? ', заново' : ''}), лотов загружено сейчас: ${lots}, ${Date.now() - t0} мс`);
+  log(`витрина: дом ${r.schema} готов (${r.created ? 'построен' : 'уже был'}${fresh ? ', заново' : ''}), лотов загружено сейчас: ${lots}${r.search?.created.length ? `, индексы поиска построены: ${r.search.created.join(', ')}` : ''}, ${Date.now() - t0} мс`);
   return { ...r, viewerPassword };
 }
 

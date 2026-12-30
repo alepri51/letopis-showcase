@@ -318,6 +318,9 @@ export async function createApp() {
       const rows = await chain.limit(PAGE + 1).rows();
       const total = await base().count();
       lines.push(`me${q.complex ? '.Complex(id).Building()' : ''}.Lot(${JSON.stringify(Object.keys(filter))}).sort('${field}', '${dir}')${after ? '.after(курсор)' : ''}.limit(${PAGE + 1}).rows() и .count() → ${total}`);
+      if (q.q) lines.push(q.complex
+        ? 'поиск по части номера внутри ЖК — перебором лотов ЖК: индекс по части слова берётся только для первого шага цепочки'
+        : 'номер лота отмечен в модели search: [\'number\'] — кандидатов «содержит» база находит по индексу pg_trgm и сама проверяет права каждой строки; ответ тот же, что перебором');
       lines.push(`страницы — курсором cursorOf(последняя строка, '${field}'): без пропусков и повторов при записи между страницами; ${Date.now() - t0} мс`);
       return { rows, total };
     });

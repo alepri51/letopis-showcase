@@ -27,7 +27,7 @@ export function showcaseModels({ hub, one }, z) {
     number: z.string(), rooms: z.number().int().min(0).max(6), area: z.number().min(10).max(500),
     floor: z.number().int().min(1).max(100), price: z.number().int().min(0),
     status: z.enum(['free', 'reserved', 'sold']),
-  }, { key: ['Building', 'number'], ends: { Building: one(Building).onDelete('cascade') } });
+  }, { key: ['Building', 'number'], ends: { Building: one(Building).onDelete('cascade') }, search: ['number'] });
   const Profile = hub('Profile', { account: z.string(), name: z.string(), login: z.string() }, { key: ['account'] });
   return [Place, Complex, Building, Lot, Profile];
 }
