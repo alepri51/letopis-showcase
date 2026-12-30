@@ -125,6 +125,8 @@ const ids = new Set(f.rows.map((r) => r.id));
 check(p2.rows.length > 0 && p2.rows.every((r) => !ids.has(r.id)) && p2.rows[0].price <= f.rows.at(-1).price, `курсор: вторая страница ${p2.rows.length} строк без повторов`);
 const q = (await boss.call('/api/lots?q=С1-01')).data;
 check(q.total === 25, `поиск по номеру «С1-01»: ${q.total} лотов`);
+const qt = (await boss.call('/api/trace')).data?.find((x) => x.title === 'Таблица лотов');
+check(qt?.lines?.some((l) => l.includes('pg_trgm')), 'поиск по части номера — по индексу pg_trgm с проверкой прав (Под капотом)');
 
 chapter('Глава 6. Живые обновления');
 const sse = await (async () => {

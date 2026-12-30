@@ -29,7 +29,7 @@ export function Table({ me }: Ctx) {
   useEffect(() => { search(); }, [me?.login]);
   const set = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
   return (
-    <Chapter n={5} title="Поиск и таблица" what={<>Фильтры — операторы цепочки (inList, between, ilike), сортировка — sort(поле), страницы — <b>курсором</b> after(cursorOf(последняя строка, поле)): при записи между страницами строки не теряются и не повторяются. Всё считается в базе под вашими правами.</>}>
+    <Chapter n={5} title="Поиск и таблица" what={<>Фильтры — операторы цепочки (inList, between, ilike), сортировка — sort(поле), страницы — <b>курсором</b> after(cursorOf(последняя строка, поле)): при записи между страницами строки не теряются и не повторяются. Всё считается в базе под вашими правами. Поиск по части номера быстрый: номер лота отмечен в модели <b>search</b>, база ищет «содержит» по индексу и сама проверяет права каждой строки.</>}>
       <Block title="Фильтры">
         <form className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4" onSubmit={(e) => { e.preventDefault(); search(); }}>
           <Field id="t-q" label="Номер содержит"><Input id="t-q" value={f.q} onChange={(e) => set('q')(e.target.value)} placeholder="например С1-01" /></Field>
